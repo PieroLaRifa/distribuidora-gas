@@ -1,12 +1,9 @@
 
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  createProduct,
-  getCategories,
-  getProductById,
-  updateProduct,
-} from "../../services/mockDb.js";
+import { categoriasApi, productosApi } from "../../services/api.js";
+import useApiData from "../../hooks/useApiData.js";
+import LoadingState from "../../components/LoadingState.jsx";
 
 const initialForm = {
   nombre: "",
@@ -18,14 +15,50 @@ const initialForm = {
   destacado: false,
 };
 
+// Carga el producto (si se está editando) y las categorías desde la API
+// antes de mostrar el formulario.
 export default function AdminProductForm() {
   const { id } = useParams();
+  const { data, loading, error, reload } = useApiData(
+    async () => {
+      const [producto, categorias] = await Promise.all([
+        id
+          ? productosApi.get(id).catch((err) => {
+              if (err.status === 404) return null;
+              throw err;
+            })
+          : Promise.resolve(null),
+        categoriasApi.list(),
+      ]);
+      return { producto, categorias };
+    },
+    { producto: null, categorias: [] },
+    [id]
+  );
+
+  if (loading || error) {
+    return (
+      <section className="container-fluid py-4">
+        <LoadingState loading={loading} error={error} onRetry={reload} />
+      </section>
+    );
+  }
+
+  return (
+    <ProductForm
+      key={id ?? "nuevo"}
+      id={id}
+      productoInicial={data.producto}
+      categorias={data.categorias}
+    />
+  );
+}
+
+function ProductForm({ id, productoInicial, categorias }) {
   const navigate = useNavigate();
   const editando = Boolean(id);
-
-  // Obtener el producto antes de inicializar los estados.
-  const productoInicial = editando ? getProductById(id) : null;
   const productoNoEncontrado = editando && !productoInicial;
+  const [guardando, setGuardando] = useState(false);
 
   const [form, setForm] = useState(() => {
     if (!productoInicial) return initialForm;
@@ -47,8 +80,6 @@ export default function AdminProductForm() {
       : ""
   );
 
-  const categorias = getCategories();
-
   const handleChange = (event) => {
     const { name, value, type, checked } = event.target;
 
@@ -58,7 +89,7 @@ export default function AdminProductForm() {
     }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
 
@@ -97,18 +128,24 @@ export default function AdminProductForm() {
       destacado: form.destacado,
     };
 
-    if (editando) {
-      const actualizado = updateProduct(id, datos);
-
-      if (!actualizado) {
-        setError("No se pudo actualizar el producto.");
-        return;
+    setGuardando(true);
+    try {
+      if (editando) {
+        await productosApi.update(id, datos);
+      } else {
+        await productosApi.create(datos);
       }
-    } else {
-      createProduct(datos);
+      navigate("/admin/productos", { replace: true });
+    } catch (err) {
+      setError(
+        err.message ||
+          (editando
+            ? "No se pudo actualizar el producto."
+            : "No se pudo crear el producto.")
+      );
+    } finally {
+      setGuardando(false);
     }
-
-    navigate("/admin/productos", { replace: true });
   };
 
   return (
@@ -255,8 +292,16 @@ export default function AdminProductForm() {
               </div>
 
               <div className="d-flex flex-wrap gap-2">
-                <button type="submit" className="btn btn-warning">
-                  {editando ? "Guardar cambios" : "Crear producto"}
+                <button
+                  type="submit"
+                  className="btn btn-warning"
+                  disabled={guardando}
+                >
+                  {guardando
+                    ? "Guardando..."
+                    : editando
+                      ? "Guardar cambios"
+                      : "Crear producto"}
                 </button>
 
                 <Link

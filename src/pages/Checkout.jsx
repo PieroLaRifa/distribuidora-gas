@@ -3,7 +3,23 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useCart } from "../context/CartContext.jsx";
-import { createOrder } from "../services/mockDb.js";
+import { ordenesApi } from "../services/api.js";
+import {
+  limpiarErrores,
+  validarEmail,
+  validarRequerido,
+  validarTelefono,
+} from "../utils/validaciones.js";
+
+function validarCheckout(form) {
+  return limpiarErrores({
+    nombre: validarRequerido(form.nombre, "El nombre", 3),
+    email: validarEmail(form.email),
+    telefono: validarTelefono(form.telefono),
+    calle: validarRequerido(form.calle, "La calle y número", 3),
+    comuna: validarRequerido(form.comuna, "La comuna", 3),
+  });
+}
 
 const initialForm = {
   nombre: "",
@@ -28,6 +44,7 @@ export default function Checkout() {
   }));
 
   const [error, setError] = useState("");
+  const [errores, setErrores] = useState({});
   const [enviando, setEnviando] = useState(false);
 
   const formatoPrecio = (precio) =>
@@ -40,9 +57,12 @@ export default function Checkout() {
   const handleChange = (event) => {
     const { name, value } = event.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    if (errores[name]) {
+      setErrores((prev) => ({ ...prev, [name]: "" }));
+    }
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
 
@@ -51,51 +71,47 @@ export default function Checkout() {
       return;
     }
 
-    if (
-      !form.nombre.trim() ||
-      !form.email.trim() ||
-      !form.telefono.trim() ||
-      !form.calle.trim() ||
-      !form.comuna.trim()
-    ) {
-      setError("Completa todos los campos obligatorios.");
+    const nuevosErrores = validarCheckout(form);
+    setErrores(nuevosErrores);
+    if (Object.keys(nuevosErrores).length > 0) {
+      setError("Revisa los campos marcados antes de continuar.");
       return;
     }
 
     setEnviando(true);
 
-    const resultado = createOrder({
-      userId: user?.id ?? null,
-      cliente: {
-        nombre: form.nombre.trim(),
-        email: form.email.trim(),
-        telefono: form.telefono.trim(),
-      },
-      direccion: {
-        calle: form.calle.trim(),
-        depto: form.depto.trim(),
-        comuna: form.comuna.trim(),
-        indicaciones: form.indicaciones.trim(),
-      },
-      items: items.map((item) => ({
-        productId: item.productId,
-        cantidad: item.cantidad,
-      })),
-    });
+    try {
+      const order = await ordenesApi.create({
+        userId: user?.id ?? null,
+        cliente: {
+          nombre: form.nombre.trim(),
+          email: form.email.trim().toLowerCase(),
+          telefono: form.telefono.trim(),
+        },
+        direccion: {
+          calle: form.calle.trim(),
+          depto: form.depto.trim(),
+          comuna: form.comuna.trim(),
+          indicaciones: form.indicaciones.trim(),
+        },
+        items: items.map((item) => ({
+          productId: item.productId,
+          cantidad: item.cantidad,
+        })),
+      });
 
-    setEnviando(false);
-
-    if (!resultado.ok) {
-      setError(resultado.error || "No se pudo completar la compra.");
-      return;
+      clearCart();
+      navigate("/pago-exitoso", { state: { order }, replace: true });
+    } catch (err) {
+      // 409/404: el backend rechazó la compra por una regla de negocio (ej. stock).
+      if (err.status === 409 || err.status === 404) {
+        navigate("/pago-rechazado", { state: { motivo: err.message } });
+        return;
+      }
+      setError(err.message || "No se pudo completar la compra.");
+    } finally {
+      setEnviando(false);
     }
-
-    clearCart();
-
-    navigate("/pago-exitoso", {
-      state: { order: resultado.order },
-      replace: true,
-    });
   };
 
   if (items.length === 0) {
@@ -132,7 +148,7 @@ export default function Checkout() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
         <div className="row g-4">
           <div className="col-12 col-lg-7">
             <div className="card shadow-sm mb-4">
@@ -146,12 +162,18 @@ export default function Checkout() {
                   <input
                     id="nombre"
                     name="nombre"
-                    className="form-control"
+                    className={`form-control${errores.nombre ? " is-invalid" : ""}`}
+                    aria-describedby="nombre-error"
                     autoComplete="name"
                     value={form.nombre}
                     onChange={handleChange}
                     required
                   />
+                  {errores.nombre && (
+                    <div id="nombre-error" className="invalid-feedback">
+                      {errores.nombre}
+                    </div>
+                  )}
                 </div>
 
                 <div className="mb-3">
@@ -162,12 +184,18 @@ export default function Checkout() {
                     id="email"
                     name="email"
                     type="email"
-                    className="form-control"
+                    className={`form-control${errores.email ? " is-invalid" : ""}`}
+                    aria-describedby="email-error"
                     autoComplete="email"
                     value={form.email}
                     onChange={handleChange}
                     required
                   />
+                  {errores.email && (
+                    <div id="email-error" className="invalid-feedback">
+                      {errores.email}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -178,12 +206,18 @@ export default function Checkout() {
                     id="telefono"
                     name="telefono"
                     type="tel"
-                    className="form-control"
+                    className={`form-control${errores.telefono ? " is-invalid" : ""}`}
+                    aria-describedby="telefono-error"
                     autoComplete="tel"
                     value={form.telefono}
                     onChange={handleChange}
                     required
                   />
+                  {errores.telefono && (
+                    <div id="telefono-error" className="invalid-feedback">
+                      {errores.telefono}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -199,12 +233,18 @@ export default function Checkout() {
                   <input
                     id="calle"
                     name="calle"
-                    className="form-control"
+                    className={`form-control${errores.calle ? " is-invalid" : ""}`}
+                    aria-describedby="calle-error"
                     autoComplete="street-address"
                     value={form.calle}
                     onChange={handleChange}
                     required
                   />
+                  {errores.calle && (
+                    <div id="calle-error" className="invalid-feedback">
+                      {errores.calle}
+                    </div>
+                  )}
                 </div>
 
                 <div className="row g-3 mb-3">
@@ -228,12 +268,18 @@ export default function Checkout() {
                     <input
                       id="comuna"
                       name="comuna"
-                      className="form-control"
+                      className={`form-control${errores.comuna ? " is-invalid" : ""}`}
+                      aria-describedby="comuna-error"
                       autoComplete="address-level2"
                       value={form.comuna}
                       onChange={handleChange}
                       required
                     />
+                    {errores.comuna && (
+                      <div id="comuna-error" className="invalid-feedback">
+                        {errores.comuna}
+                      </div>
+                    )}
                   </div>
                 </div>
 

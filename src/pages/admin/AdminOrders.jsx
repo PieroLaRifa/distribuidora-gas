@@ -1,10 +1,8 @@
 
 import { useState } from "react";
-import {
-  deleteOrder,
-  getOrders,
-  updateOrderStatus,
-} from "../../services/mockDb.js";
+import { ordenesApi } from "../../services/api.js";
+import useApiData from "../../hooks/useApiData.js";
+import LoadingState from "../../components/LoadingState.jsx";
 
 const ORDER_STATUSES = [
   "Pagada",
@@ -32,31 +30,32 @@ const formatDate = (date) => {
 };
 
 export default function AdminOrders() {
-  const [orders, setOrders] = useState(() => getOrders());
+  const {
+    data: orders,
+    setData: setOrders,
+    loading,
+    error: loadError,
+    reload,
+  } = useApiData(ordenesApi.list, []);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todas");
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  function loadOrders() {
-    setOrders(getOrders());
-  }
-
-
-
-  function handleStatusChange(order, newStatus) {
+  async function handleStatusChange(order, newStatus) {
     setError("");
     setMessage("");
 
-    const updated = updateOrderStatus(order.id, newStatus);
-
-    if (!updated) {
-      setError("No se encontró la orden que intentas actualizar.");
+    let updated;
+    try {
+      updated = await ordenesApi.updateStatus(order.id, newStatus);
+    } catch (err) {
+      setError(err.message || "No se pudo actualizar la orden.");
       return;
     }
 
-    loadOrders();
+    setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
 
     if (selectedOrder?.id === order.id) {
       setSelectedOrder(updated);
@@ -65,7 +64,7 @@ export default function AdminOrders() {
     setMessage(`La orden ${order.numeroOrden} ahora está: ${newStatus}.`);
   }
 
-  function handleDelete(order) {
+  async function handleDelete(order) {
     setError("");
     setMessage("");
 
@@ -75,10 +74,10 @@ export default function AdminOrders() {
 
     if (!confirmed) return;
 
-    const deleted = deleteOrder(order.id);
-
-    if (!deleted) {
-      setError("No se pudo eliminar la orden.");
+    try {
+      await ordenesApi.remove(order.id);
+    } catch (err) {
+      setError(err.message || "No se pudo eliminar la orden.");
       return;
     }
 
@@ -86,7 +85,7 @@ export default function AdminOrders() {
       setSelectedOrder(null);
     }
 
-    loadOrders();
+    setOrders((prev) => prev.filter((o) => o.id !== order.id));
     setMessage(`Orden ${order.numeroOrden} eliminada.`);
   }
 
@@ -131,6 +130,7 @@ export default function AdminOrders() {
         </div>
       )}
 
+      <LoadingState loading={loading} error={loadError} onRetry={reload}>
       <section className="card shadow-sm mb-4">
         <div className="card-body">
           <div className="row g-3">
@@ -327,6 +327,7 @@ export default function AdminOrders() {
           </div>
         </section>
       )}
+      </LoadingState>
     </div>
   );
 }

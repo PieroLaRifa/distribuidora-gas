@@ -1,9 +1,41 @@
 
 import { Link } from "react-router-dom";
-import { getDashboardStats } from "../../services/mockDb.js";
+import { ordenesApi, productosApi, usuariosApi } from "../../services/api.js";
+import useApiData from "../../hooks/useApiData.js";
+import LoadingState from "../../components/LoadingState.jsx";
+
+// Calcula los indicadores del panel a partir de los datos reales de la API.
+async function cargarEstadisticas() {
+  const [productos, usuarios, ordenes] = await Promise.all([
+    productosApi.list(),
+    usuariosApi.list(),
+    ordenesApi.list(),
+  ]);
+
+  return {
+    totalProductos: productos.length,
+    totalUsuarios: usuarios.length,
+    totalOrdenes: ordenes.length,
+    ventasTotales: ordenes.reduce((acc, o) => acc + o.total, 0),
+    stockTotal: productos.reduce((acc, p) => acc + p.stock, 0),
+    productosBajoStock: productos.filter((p) => p.stock <= 10),
+  };
+}
+
+const statsVacias = {
+  totalProductos: 0,
+  totalUsuarios: 0,
+  totalOrdenes: 0,
+  ventasTotales: 0,
+  stockTotal: 0,
+  productosBajoStock: [],
+};
 
 export default function AdminDashboard() {
-  const stats = getDashboardStats();
+  const { data: stats, loading, error, reload } = useApiData(
+    cargarEstadisticas,
+    statsVacias
+  );
 
   const formatoPrecio = (precio) =>
     new Intl.NumberFormat("es-CL", {
@@ -52,6 +84,7 @@ export default function AdminDashboard() {
         </p>
       </div>
 
+      <LoadingState loading={loading} error={error} onRetry={reload}>
       <div className="row g-3 mb-4">
         {indicadores.map((indicador) => (
           <div className="col-12 col-sm-6 col-xl-3" key={indicador.titulo}>
@@ -146,6 +179,7 @@ export default function AdminDashboard() {
           </div>
         </div>
       </div>
+      </LoadingState>
     </section>
   );
 }

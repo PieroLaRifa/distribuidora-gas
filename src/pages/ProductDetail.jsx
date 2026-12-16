@@ -1,13 +1,28 @@
 
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getProductById, getCategories } from "../services/mockDb.js";
+import { categoriasApi, productosApi } from "../services/api.js";
+import useApiData from "../hooks/useApiData.js";
+import LoadingState from "../components/LoadingState.jsx";
 import { useCart } from "../context/CartContext.jsx";
 
 export default function ProductDetail() {
   const { id } = useParams();
-  const producto = getProductById(id);
-  const categorias = getCategories();
+  const { data, loading, error, reload } = useApiData(
+    async () => {
+      const [producto, categorias] = await Promise.all([
+        productosApi.get(id).catch((err) => {
+          if (err.status === 404) return null;
+          throw err;
+        }),
+        categoriasApi.list(),
+      ]);
+      return { producto, categorias };
+    },
+    { producto: null, categorias: [] },
+    [id]
+  );
+  const { producto, categorias } = data;
   const { addToCart } = useCart();
   const [mensaje, setMensaje] = useState("");
 
@@ -17,6 +32,14 @@ export default function ProductDetail() {
       currency: "CLP",
       maximumFractionDigits: 0,
     }).format(precio);
+
+  if (loading || error) {
+    return (
+      <section className="container py-5">
+        <LoadingState loading={loading} error={error} onRetry={reload} />
+      </section>
+    );
+  }
 
   if (!producto) {
     return (
