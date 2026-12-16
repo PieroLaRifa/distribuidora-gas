@@ -1,27 +1,33 @@
 
 import { useState } from "react";
-import {
-  createCategory,
-  deleteCategory,
-  getCategories,
-  getProducts,
-  updateCategory,
-} from "../../services/mockDb.js";
+import { categoriasApi, productosApi } from "../../services/api.js";
+import useApiData from "../../hooks/useApiData.js";
+import LoadingState from "../../components/LoadingState.jsx";
+
+const cargarDatos = async () => {
+  const [categorias, productos] = await Promise.all([
+    categoriasApi.list(),
+    productosApi.list(),
+  ]);
+  return { categorias, productos };
+};
 
 const formularioInicial = { nombre: "", descripcion: "" };
 
 export default function AdminCategories() {
-  const [categorias, setCategorias] = useState(() => getCategories());
-  const [productos, setProductos] = useState(() => getProducts());
+  const {
+    data,
+    loading,
+    error: errorCarga,
+    reload,
+  } = useApiData(cargarDatos, { categorias: [], productos: [] });
+  const { categorias, productos } = data;
   const [form, setForm] = useState(formularioInicial);
   const [editandoId, setEditandoId] = useState(null);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
 
-  const recargarDatos = () => {
-    setCategorias(getCategories());
-    setProductos(getProducts());
-  };
+  const recargarDatos = reload;
 
   const limpiarFormulario = () => {
     setForm(formularioInicial);
@@ -34,7 +40,7 @@ export default function AdminCategories() {
     setForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
     setMensaje("");
@@ -58,21 +64,17 @@ export default function AdminCategories() {
       return;
     }
 
-    if (editandoId !== null) {
-      const actualizada = updateCategory(editandoId, {
-        nombre,
-        descripcion,
-      });
-
-      if (!actualizada) {
-        setError("No se pudo actualizar la categoría.");
-        return;
+    try {
+      if (editandoId !== null) {
+        await categoriasApi.update(editandoId, { nombre, descripcion });
+        setMensaje("Categoría actualizada correctamente.");
+      } else {
+        await categoriasApi.create({ nombre, descripcion });
+        setMensaje("Categoría creada correctamente.");
       }
-
-      setMensaje("Categoría actualizada correctamente.");
-    } else {
-      createCategory({ nombre, descripcion });
-      setMensaje("Categoría creada correctamente.");
+    } catch (err) {
+      setError(err.message || "No se pudo guardar la categoría.");
+      return;
     }
 
     recargarDatos();
@@ -89,7 +91,7 @@ export default function AdminCategories() {
     setMensaje("");
   };
 
-  const handleDelete = (categoria) => {
+  const handleDelete = async (categoria) => {
     const cantidadProductos = productos.filter(
       (producto) => producto.categoriaId === categoria.id
     ).length;
@@ -102,12 +104,13 @@ export default function AdminCategories() {
       return;
     }
 
-    const resultado = deleteCategory(categoria.id);
-
-    if (!resultado.ok) {
+    try {
+      await categoriasApi.remove(categoria.id);
+    } catch (err) {
       setError(
-        resultado.error ||
-          `No se puede eliminar: tiene ${cantidadProductos} productos asociados.`
+        cantidadProductos > 0
+          ? `No se puede eliminar: tiene ${cantidadProductos} productos asociados.`
+          : err.message || "No se pudo eliminar la categoría."
       );
       setMensaje("");
       return;
@@ -141,6 +144,7 @@ export default function AdminCategories() {
         </div>
       )}
 
+      <LoadingState loading={loading} error={errorCarga} onRetry={reload}>
       <div className="row g-4">
         <div className="col-12 col-lg-5">
           <div className="card shadow-sm">
@@ -279,6 +283,7 @@ export default function AdminCategories() {
           </div>
         </div>
       </div>
+      </LoadingState>
     </section>
   );
 }

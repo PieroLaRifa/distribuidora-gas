@@ -1,11 +1,9 @@
 
 import { useState } from "react";
-import {
-  createUser,
-  deleteUser,
-  getUsers,
-  updateUser,
-} from "../../services/mockDb.js";
+import { usuariosApi } from "../../services/api.js";
+import useApiData from "../../hooks/useApiData.js";
+import LoadingState from "../../components/LoadingState.jsx";
+import { validarTelefono } from "../../utils/validaciones.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 
 const emptyForm = {
@@ -19,16 +17,17 @@ const emptyForm = {
 export default function AdminUsers() {
   const { user: currentUser } = useAuth();
 
-  const [users, setUsers] = useState(() => getUsers());
+  const {
+    data: users,
+    loading,
+    error: loadError,
+    reload: loadUsers,
+  } = useApiData(usuariosApi.list, []);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-
-  function loadUsers() {
-    setUsers(getUsers());
-  }
 
   function resetForm() {
     setForm(emptyForm);
@@ -55,7 +54,7 @@ export default function AdminUsers() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setError("");
     setMessage("");
@@ -72,6 +71,12 @@ export default function AdminUsers() {
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError("Ingresa un correo electrónico válido.");
+      return;
+    }
+
+    const telefonoError = validarTelefono(telefono);
+    if (telefonoError) {
+      setError(telefonoError);
       return;
     }
 
@@ -99,16 +104,10 @@ export default function AdminUsers() {
 
     try {
       if (editingId !== null) {
-        updateUser(editingId, userData);
+        await usuariosApi.update(editingId, userData);
         setMessage("Usuario actualizado correctamente.");
       } else {
-        const result = createUser(userData);
-
-        if (result?.ok === false) {
-          setError(result.error || "No se pudo crear el usuario.");
-          return;
-        }
-
+        await usuariosApi.create(userData);
         setMessage("Usuario creado correctamente.");
       }
 
@@ -119,7 +118,7 @@ export default function AdminUsers() {
     }
   }
 
-  function handleDelete(userToDelete) {
+  async function handleDelete(userToDelete) {
     setError("");
     setMessage("");
 
@@ -139,7 +138,7 @@ export default function AdminUsers() {
     if (!confirmed) return;
 
     try {
-      deleteUser(userToDelete.id);
+      await usuariosApi.remove(userToDelete.id);
       loadUsers();
       setMessage("Usuario eliminado correctamente.");
 
@@ -188,6 +187,7 @@ export default function AdminUsers() {
         </div>
       )}
 
+      <LoadingState loading={loading} error={loadError} onRetry={loadUsers}>
       <section className="card shadow-sm mb-4">
         <div className="card-header bg-white">
           <h2 className="h5 mb-0">
@@ -389,6 +389,7 @@ export default function AdminUsers() {
           )}
         </div>
       </section>
+      </LoadingState>
     </div>
   );
 }
