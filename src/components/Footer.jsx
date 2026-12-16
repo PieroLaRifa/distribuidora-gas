@@ -15,6 +15,7 @@ export default function Footer() {
             <ul className="list-unstyled small mb-0">
               <li><Link className="text-light" to="/productos">Productos</Link></li>
               <li><Link className="text-light" to="/nosotros">Nosotros</Link></li>
+              <li><Link className="text-light" to="/blog">Blog</Link></li>
               <li><Link className="text-light" to="/contacto">Contacto</Link></li>
             </ul>
           </div>
