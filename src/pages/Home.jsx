@@ -1,10 +1,16 @@
 
 import { Link } from "react-router-dom";
-import { getFeaturedProducts } from "../services/mockDb.js";
+import { productosApi } from "../services/api.js";
+import useApiData from "../hooks/useApiData.js";
+import LoadingState from "../components/LoadingState.jsx";
 import { useCart } from "../context/CartContext.jsx";
 
 export default function Home() {
-  const productos = getFeaturedProducts();
+  const { data: catalogo, loading, error, reload } = useApiData(
+    productosApi.list,
+    []
+  );
+  const productos = catalogo.filter((producto) => producto.destacado);
   const { addToCart } = useCart();
 
   const formatoPrecio = (precio) =>
@@ -59,6 +65,7 @@ export default function Home() {
           </Link>
         </div>
 
+        <LoadingState loading={loading} error={error} onRetry={reload}>
         {productos.length === 0 ? (
           <div className="alert alert-info">
             No hay productos destacados disponibles por el momento.
@@ -125,6 +132,7 @@ export default function Home() {
             ))}
           </div>
         )}
+        </LoadingState>
       </section>
     </>
   );

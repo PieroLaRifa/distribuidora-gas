@@ -1,10 +1,23 @@
 
 import { Link } from "react-router-dom";
-import { getCategories, getProducts } from "../services/mockDb.js";
+import { categoriasApi, productosApi } from "../services/api.js";
+import useApiData from "../hooks/useApiData.js";
+import LoadingState from "../components/LoadingState.jsx";
+
+const cargarDatos = async () => {
+  const [categorias, productos] = await Promise.all([
+    categoriasApi.list(),
+    productosApi.list(),
+  ]);
+  return { categorias, productos };
+};
 
 export default function Categories() {
-  const categorias = getCategories();
-  const productos = getProducts();
+  const { data, loading, error, reload } = useApiData(cargarDatos, {
+    categorias: [],
+    productos: [],
+  });
+  const { categorias, productos } = data;
 
   return (
     <section className="container py-5">
@@ -15,6 +28,7 @@ export default function Categories() {
         </p>
       </div>
 
+      <LoadingState loading={loading} error={error} onRetry={reload}>
       {categorias.length === 0 ? (
         <div className="alert alert-info">
           No hay categorías disponibles en este momento.
@@ -66,6 +80,7 @@ export default function Categories() {
           })}
         </div>
       )}
+      </LoadingState>
 
       <div className="mt-5 text-center">
         <Link to="/productos" className="btn btn-outline-dark">

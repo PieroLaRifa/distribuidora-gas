@@ -1,7 +1,17 @@
 
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { getCategories, getProducts } from "../services/mockDb.js";
+import { categoriasApi, productosApi } from "../services/api.js";
+import useApiData from "../hooks/useApiData.js";
+import LoadingState from "../components/LoadingState.jsx";
+
+const cargarCatalogo = async () => {
+  const [categorias, productos] = await Promise.all([
+    categoriasApi.list(),
+    productosApi.list(),
+  ]);
+  return { categorias, productos };
+};
 import { useCart } from "../context/CartContext.jsx";
 
 export default function Products() {
@@ -11,8 +21,11 @@ export default function Products() {
   const categoriaParam = searchParams.get("categoria") || "todas";
   const { addToCart } = useCart();
 
-  const categorias = getCategories();
-  const productos = getProducts();
+  const { data, loading, error, reload } = useApiData(cargarCatalogo, {
+    categorias: [],
+    productos: [],
+  });
+  const { categorias, productos } = data;
 
   const categoriaValida =
     categoriaParam === "todas" ||
@@ -139,6 +152,7 @@ export default function Products() {
         </div>
       </div>
 
+      <LoadingState loading={loading} error={error} onRetry={reload}>
       {productosFiltrados.length === 0 ? (
         <div className="alert alert-info text-center py-4">
           <h2 className="h5">No encontramos productos</h2>
@@ -234,6 +248,7 @@ export default function Products() {
           })}
         </div>
       )}
+      </LoadingState>
     </section>
   );
 }

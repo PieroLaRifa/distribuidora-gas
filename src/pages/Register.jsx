@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
+import {
+  limpiarErrores,
+  validarEmail,
+  validarRequerido,
+  validarTelefono,
+} from "../utils/validaciones.js";
 
 export default function Register() {
   const { register } = useAuth();
@@ -13,16 +19,29 @@ export default function Register() {
     confirmarPassword: "",
   });
   const [error, setError] = useState("");
+  const [errores, setErrores] = useState({});
   const [loading, setLoading] = useState(false);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    if (errores[name]) setErrores((prev) => ({ ...prev, [name]: "" }));
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
+
+    const nuevosErrores = limpiarErrores({
+      nombre: validarRequerido(form.nombre, "El nombre", 3),
+      email: validarEmail(form.email),
+      telefono: validarTelefono(form.telefono),
+    });
+    setErrores(nuevosErrores);
+    if (Object.keys(nuevosErrores).length > 0) {
+      setError("Revisa los campos marcados.");
+      return;
+    }
 
     if (form.password.length < 6) {
       setError("La contraseña debe tener al menos 6 caracteres.");
@@ -35,7 +54,12 @@ export default function Register() {
     }
 
     setLoading(true);
-    const result = await register(form);
+    const result = await register({
+      nombre: form.nombre.trim(),
+      email: form.email.trim().toLowerCase(),
+      telefono: form.telefono.trim(),
+      password: form.password,
+    });
     setLoading(false);
 
     if (!result.ok) {
@@ -59,20 +83,23 @@ export default function Register() {
 
             {error && <div className="alert alert-danger" role="alert">{error}</div>}
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               <div className="mb-3">
                 <label htmlFor="nombre" className="form-label">Nombre completo</label>
-                <input id="nombre" name="nombre" className="form-control" autoComplete="name" value={form.nombre} onChange={handleChange} required />
+                <input id="nombre" name="nombre" className={`form-control${errores.nombre ? " is-invalid" : ""}`} aria-describedby="nombre-error" autoComplete="name" value={form.nombre} onChange={handleChange} required />
+                {errores.nombre && <div id="nombre-error" className="invalid-feedback">{errores.nombre}</div>}
               </div>
 
               <div className="mb-3">
                 <label htmlFor="email" className="form-label">Correo electrónico</label>
-                <input id="email" name="email" type="email" className="form-control" autoComplete="email" value={form.email} onChange={handleChange} required />
+                <input id="email" name="email" type="email" className={`form-control${errores.email ? " is-invalid" : ""}`} aria-describedby="email-error" autoComplete="email" placeholder="nombre@correo.cl" value={form.email} onChange={handleChange} required />
+                {errores.email && <div id="email-error" className="invalid-feedback">{errores.email}</div>}
               </div>
 
               <div className="mb-3">
                 <label htmlFor="telefono" className="form-label">Teléfono</label>
-                <input id="telefono" name="telefono" type="tel" className="form-control" autoComplete="tel" value={form.telefono} onChange={handleChange} required />
+                <input id="telefono" name="telefono" type="tel" className={`form-control${errores.telefono ? " is-invalid" : ""}`} aria-describedby="telefono-error" autoComplete="tel" placeholder="+56 9 1234 5678" value={form.telefono} onChange={handleChange} required />
+                {errores.telefono && <div id="telefono-error" className="invalid-feedback">{errores.telefono}</div>}
               </div>
 
               <div className="mb-3">

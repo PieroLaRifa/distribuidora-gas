@@ -1,14 +1,26 @@
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { deleteProduct, getProducts, getCategories } from "../../services/mockDb.js";
+import { categoriasApi, productosApi } from "../../services/api.js";
+import useApiData from "../../hooks/useApiData.js";
+import LoadingState from "../../components/LoadingState.jsx";
+
+const cargarDatos = async () => {
+  const [productos, categorias] = await Promise.all([
+    productosApi.list(),
+    categoriasApi.list(),
+  ]);
+  return { productos, categorias };
+};
 
 export default function AdminProducts() {
-  const [productos, setProductos] = useState(() => getProducts());
+  const { data, setData, loading, error, reload } = useApiData(cargarDatos, {
+    productos: [],
+    categorias: [],
+  });
+  const { productos, categorias } = data;
   const [busqueda, setBusqueda] = useState("");
   const [mensaje, setMensaje] = useState("");
-
-  const categorias = getCategories();
 
   const formatoPrecio = (precio) =>
     new Intl.NumberFormat("es-CL", {
@@ -21,20 +33,22 @@ export default function AdminProducts() {
     producto.nombre.toLowerCase().includes(busqueda.trim().toLowerCase())
   );
 
-  const handleDelete = (producto) => {
+  const handleDelete = async (producto) => {
     const confirmar = window.confirm(
       `¿Seguro que deseas eliminar "${producto.nombre}"?`
     );
 
     if (!confirmar) return;
 
-    const eliminado = deleteProduct(producto.id);
-
-    if (eliminado) {
-      setProductos(getProducts());
+    try {
+      await productosApi.remove(producto.id);
+      setData((prev) => ({
+        ...prev,
+        productos: prev.productos.filter((p) => p.id !== producto.id),
+      }));
       setMensaje(`Producto "${producto.nombre}" eliminado correctamente.`);
-    } else {
-      setMensaje("No se pudo eliminar el producto.");
+    } catch (err) {
+      setMensaje(err.message || "No se pudo eliminar el producto.");
     }
   };
 
@@ -66,6 +80,7 @@ export default function AdminProducts() {
         </div>
       )}
 
+      <LoadingState loading={loading} error={error} onRetry={reload}>
       <div className="card shadow-sm">
         <div className="card-body">
           <div className="row g-3 mb-3">
@@ -175,6 +190,7 @@ export default function AdminProducts() {
           )}
         </div>
       </div>
+      </LoadingState>
     </section>
   );
 }
